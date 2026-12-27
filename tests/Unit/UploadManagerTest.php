@@ -169,4 +169,14 @@ class UploadManagerTest extends UploadTestCase
         $manager->setQrCodeService(null);
         $this->assertArrayNotHasKey('qrcode', $manager->upload($this->makeFile('a.txt', 'x'))->getLinks());
     }
+
+    public function testLinksAreEncoded(): void
+    {
+        $result = $this->manager()->setHashFilenames(false)->setSiteUrl('https://example.com')
+            ->upload($this->makeFile('my file.txt', 'x'), 'my files/2026');
+
+        $this->assertSame('https://example.com/my%20files/2026/my%20file.txt', $result->getDirectLink());
+        $this->assertSame('https://example.com/files/my%20files/2026/my%20file.txt', $result->getPublicUrl());
+        $this->assertSame('my files/2026/my file.txt', $result->getStoredPath());
+    }
 }

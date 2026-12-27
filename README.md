@@ -362,7 +362,7 @@ src/
 
 1. **Always validate file types** using both extension and MIME type checking
 2. **Use hashed filenames** to prevent overwriting and path traversal
-3. **Store uploads outside web root** when possible
+3. **Store uploads outside web root** when possible. The generated `.htaccess` only protects upload folders on Apache; on nginx, disable PHP for the folder yourself
 4. **Enable virus scanning** in production environments
 5. **Implement rate limiting** to prevent abuse
 6. **Set appropriate file permissions** (0644 for files, 0755 for directories)

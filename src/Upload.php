@@ -238,7 +238,7 @@ final class Upload
         if (empty($forbidden_array)) {
             throw new InvalidArgumentException('Forbidden array cannot be empty');
         }
-        $this->name_array = array_map([$this->util, 'sanitize'], $forbidden_array);
+        $this->name_array = array_map('trim', $forbidden_array);
     }
 
     public function setProtectionFilter(array $filter_array): void
@@ -772,6 +772,11 @@ final class Upload
         return true;
     }
 
+    private function isForbiddenName(): bool
+    {
+        return in_array(strtolower($this->file_name), array_map('strtolower', $this->name_array), true);
+    }
+
     public function checkForbidden(): bool
     {
         if (empty($this->file_name)) {
@@ -782,7 +787,7 @@ final class Upload
             return true; // No forbidden names set, so all names are allowed
         }
 
-        if (in_array($this->file_name, $this->name_array, true)) {
+        if ($this->isForbiddenName()) {
             $this->addLog(['filename' => $this->file_name, "message" => 3]);
             $this->logWarning('Forbidden filename detected: {filename}', ['filename' => $this->file_name]);
 
@@ -906,8 +911,8 @@ final class Upload
         return sprintf(
             "%s/%s/%s",
             rtrim($this->site_url, '/'),
-            $this->upload_folder['folder_name'],
-            urlencode($this->file_name)
+            $this->util->encodePath($this->upload_folder['folder_name']),
+            rawurlencode($this->file_name)
         );
     }
 
@@ -944,19 +949,17 @@ final class Upload
 
     public function createUploadFolder(string $folder_name): void
     {
-        $sanitized_folder = $this->util->sanitize($folder_name);
-
-        if (!file_exists($sanitized_folder) && !is_dir($sanitized_folder)) {
-            if (!@mkdir($sanitized_folder, 0755, true)) {
-                throw StorageException::directoryCreateFailed($sanitized_folder);
+        if (!file_exists($folder_name)) {
+            if (!@mkdir($folder_name, 0755, true)) {
+                throw StorageException::directoryCreateFailed($folder_name);
             }
 
-            $this->util->secureDirectory($sanitized_folder, true, true);
+            $this->util->secureDirectory($folder_name, true, true);
         }
 
-        $real_path = realpath($sanitized_folder);
+        $real_path = realpath($folder_name);
         if ($real_path === false) {
-            throw StorageException::directoryCreateFailed($sanitized_folder, 'Failed to resolve path');
+            throw StorageException::directoryCreateFailed($folder_name, 'Failed to resolve path');
         }
 
         $this->logInfo('Created upload folder: {path}', ['path' => $real_path]);
@@ -985,14 +988,12 @@ final class Upload
 
     public function isFile(string $file_name): bool
     {
-        $sanitized_file = $this->util->sanitize($file_name);
-        return file_exists($sanitized_file) && is_file($sanitized_file);
+        return is_file($file_name);
     }
 
     public function isDir(string $dir_name): bool
     {
-        $sanitized_dir = $this->util->sanitize($dir_name);
-        return is_dir($sanitized_dir) && file_exists($sanitized_dir);
+        return is_dir($dir_name);
     }
 
     public function addLog(array $message, ?string $id = null): void
@@ -1129,7 +1130,7 @@ final class Upload
         }
 
         // Check forbidden names
-        if (!empty($this->name_array) && in_array($this->file_name, $this->name_array, true)) {
+        if ($this->isForbiddenName()) {
             $result->addError('Filename is forbidden', 'FORBIDDEN_NAME', ['filename' => $this->file_name]);
         }
 

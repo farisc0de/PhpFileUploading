@@ -10,6 +10,8 @@
 - `UploadResult::toArraySafe()` and `toJsonSafe()` escape every string, including validation errors and metadata
 - Generated user IDs are stored under `UploadManager::SESSION_USER_ID_KEY` instead of `$_SESSION['user_id']`. An ID the application keeps in `user_id` is still used
 - File IDs from `Upload::generateFileID()` and hashed filenames use secure random bytes instead of the current time
+- The `.htaccess` in upload folders blocks scripts such as `x.php` and `x.php.jpg`, and works on Apache 2.4 without `mod_access_compat`. Call `Utility::secureDirectory()` to update existing folders
+- Forbidden filenames are matched without regard to case
 
 ### Added
 - `PsrLoggerAdapter` to use any PSR-3 logger, such as Monolog
@@ -38,6 +40,9 @@
 - `Utility::setPhpIniSettings()` replacing the whole `php.ini` instead of updating the given settings
 - `FilenameValidator` missing path traversal with backslashes
 - Missing `Retry-After` header on rate-limited results
+- Direct links and public URLs with spaces or special characters
+- `createUploadFolder()`, `isFile()` and `isDir()` with names containing `&` or other HTML characters
+- `Utility::setPhpIniSettings()` failing for settings that only `php.ini` can change, such as `upload_max_filesize`
 
 ## [3.0.0] - 2026-01-10
 

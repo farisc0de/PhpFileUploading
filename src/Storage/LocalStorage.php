@@ -5,6 +5,7 @@ namespace Farisc0de\PhpFileUploading\Storage;
 use Farisc0de\PhpFileUploading\Exception\StorageException;
 use Farisc0de\PhpFileUploading\Exception\FileNotFoundException;
 use Farisc0de\PhpFileUploading\Logging\LoggerAwareTrait;
+use Farisc0de\PhpFileUploading\Utility;
 use DateTimeInterface;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
@@ -320,7 +321,7 @@ class LocalStorage implements StorageInterface
             throw new \RuntimeException('Public URL base not configured');
         }
 
-        return $this->publicUrlBase . '/' . ltrim($path, '/');
+        return $this->publicUrlBase . '/' . (new Utility())->encodePath(ltrim($path, '/'));
     }
 
     public function temporaryUrl(string $path, DateTimeInterface $expiration, array $config = []): string

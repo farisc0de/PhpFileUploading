@@ -165,6 +165,14 @@ class Utility
     }
 
     /**
+     * Encode a relative path for use in a URL, keeping the slashes
+     */
+    public function encodePath(string $path): string
+    {
+        return implode('/', array_map('rawurlencode', explode('/', $path)));
+    }
+
+    /**
      * Normalize file input array structure
      *
      * @param array $filePost $_FILES array
@@ -212,7 +220,8 @@ class Utility
      * Set PHP INI settings
      *
      * @param array<string, mixed> $settings Key-value pairs of settings
-     * @param string|null $iniPath Optional path to php.ini file
+     * @param string|null $iniPath Optional path to php.ini file. Settings that PHP does not allow to change at
+     *                             runtime are only written to this file and apply after a restart
      * @return array<string, array{old: mixed, new: mixed}> Changes made
      * @throws RuntimeException If settings cannot be applied
      */
@@ -226,7 +235,9 @@ class Utility
                 throw new RuntimeException("Invalid INI setting: {$key}");
             }
 
-            if (ini_set($key, (string)$value) === false) {
+            // Settings such as upload_max_filesize cannot change at runtime, only in the file
+            $isRuntime = (ini_get_all()[$key]['access'] & INI_USER) !== 0;
+            if (($isRuntime || $iniPath === null) && ini_set($key, (string)$value) === false) {
                 throw new RuntimeException("Failed to set {$key} to {$value}");
             }
 
@@ -262,7 +273,7 @@ class Utility
      *
      * @param string $path Directory path
      * @param bool $preventListing Whether to prevent directory listing
-     * @param bool $denyAccess Whether to deny direct file access
+     * @param bool $denyAccess Whether to deny access to hidden files and scripts (Apache only)
      * @return void
      * @throws RuntimeException If directory cannot be secured
      */
@@ -290,10 +301,16 @@ class Utility
             }
 
             if ($denyAccess) {
-                $htaccess[] = '<Files ~ "^\.">
-    Order allow,deny
-    Deny from all
-</Files>';
+                $htaccess[] = '# Hidden files and scripts, including names such as shell.php.jpg
+<FilesMatch "(?i)^\.|\.(?:php\d*|phtml|phar|phps|pht|cgi|fcgi|pl|py|rb|sh|aspx?|jspx?|shtml)(?:\.|$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>';
             }
 
             $htaccessPath = $path . DIRECTORY_SEPARATOR . '.htaccess';

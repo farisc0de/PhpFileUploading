@@ -194,4 +194,43 @@ class UploadTest extends UploadTestCase
         $this->assertArrayNotHasKey('qrcode', json_decode($upload->getJSON(), true));
         $this->assertTrue($upload->upload());
     }
+
+    public function testForbiddenNamesIgnoreCase(): void
+    {
+        $upload = $this->upload($this->makeFile('Shell.PHP', 'x'));
+
+        $this->assertFalse($upload->checkForbidden());
+        $this->assertContains('Filename is forbidden', $upload->validate()->getErrorMessages());
+
+        $upload->setForbiddenFilter(['A & B.txt']);
+        $this->assertTrue($upload->checkForbidden());
+
+        $upload->setUpload($this->makeFile('a & b.txt', 'x'));
+        $this->assertFalse($upload->checkForbidden());
+    }
+
+    public function testDirectLinkIsEncoded(): void
+    {
+        $upload = $this->upload($this->makeFile('my file & co.txt', 'x'));
+        $upload->setSiteUrl('https://example.com');
+        $upload->setUploadFolder(['folder_name' => 'my files/2026', 'folder_path' => $this->dir . '/storage']);
+
+        $this->assertSame(
+            'https://example.com/my%20files/2026/my%20file%20%26%20co.txt',
+            $upload->generateDirectDownloadLink()
+        );
+    }
+
+    public function testPathsAreUsedUnchanged(): void
+    {
+        $upload = new Upload(new Utility());
+        $folder = $this->dir . '/a & b';
+        $upload->createUploadFolder($folder);
+        file_put_contents($folder . '/c & d.txt', 'x');
+
+        $this->assertDirectoryExists($folder);
+        $this->assertTrue($upload->isDir($folder));
+        $this->assertTrue($upload->isFile($folder . '/c & d.txt'));
+        $this->assertFalse($upload->isFile($folder));
+    }
 }

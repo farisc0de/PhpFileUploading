@@ -454,8 +454,8 @@ class UploadResult
         return sprintf(
             "%s/%s/%s",
             $this->siteUrl,
-            $this->folderName,
-            $this->storedFilename
+            (new Utility())->encodePath($this->folderName),
+            rawurlencode($this->storedFilename)
         );
     }
 
