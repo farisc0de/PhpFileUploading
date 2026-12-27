@@ -158,4 +158,46 @@ class UtilityTest extends TestCase
         $this->assertCount(1, $result);
         $this->assertEquals('test.jpg', $result[0]['name']);
     }
+
+    private function writeIni(string $before, array $settings): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'ini');
+        file_put_contents($path, $before);
+        $original = array_map('ini_get', array_combine(array_keys($settings), array_keys($settings)));
+
+        try {
+            (new Utility())->setPhpIniSettings($settings, $path);
+
+            return file_get_contents($path);
+        } finally {
+            array_walk($original, fn($value, $key) => ini_set($key, $value));
+            unlink($path);
+        }
+    }
+
+    public function testPhpIniFileKeepsOtherSettings(): void
+    {
+        $before = "; my config\n[PHP]\nextension=gd\n;memory_limit = 1M\nmemory_limit = 128M ; old\n"
+            . "[HOST=example.com]\nmemory_limit = 64M\n";
+
+        $this->assertSame(
+            "; my config\n[PHP]\ndefault_charset = UTF-8\nextension=gd\n;memory_limit = 1M\nmemory_limit = 1G\n"
+            . "[HOST=example.com]\nmemory_limit = 64M\n",
+            $this->writeIni($before, ['memory_limit' => '1G', 'default_charset' => 'UTF-8'])
+        );
+    }
+
+    public function testPhpIniFileKeepsLineEndings(): void
+    {
+        $this->assertSame(
+            "[PHP]\r\nmemory_limit = 1G\r\nextension=gd\r\n",
+            $this->writeIni("[PHP]\r\nextension=gd\r\n", ['memory_limit' => '1G'])
+        );
+    }
+
+    public function testPhpIniSettingWithLineBreakIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->writeIni("[PHP]\n", ['user_agent' => "x\nauto_prepend_file=x"]);
+    }
 }

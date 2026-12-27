@@ -247,4 +247,18 @@ class LocalStorageTest extends TestCase
     {
         $this->assertEquals($this->testDir, $this->storage->getRootPath());
     }
+
+    public function testWriteStreamCanRefuseToOverwrite(): void
+    {
+        $this->storage->write('a.txt', 'first');
+        $stream = fopen('php://memory', 'r+b');
+
+        try {
+            $this->storage->writeStream('a.txt', $stream, ['overwrite' => false]);
+            $this->fail('Expected an exception');
+        } catch (StorageException $e) {
+            $this->assertSame(StorageException::CODE_FILE_EXISTS, $e->getCode());
+            $this->assertSame('first', $this->storage->read('a.txt'));
+        }
+    }
 }

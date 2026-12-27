@@ -9,6 +9,7 @@ use Farisc0de\PhpFileUploading\Events\ScanEvent;
 use Farisc0de\PhpFileUploading\Events\UploadEvents;
 use Farisc0de\PhpFileUploading\Exception\ValidationException;
 use Farisc0de\PhpFileUploading\Exception\StorageException;
+use Farisc0de\PhpFileUploading\Exception\UploadException;
 use Farisc0de\PhpFileUploading\Logging\LoggerAwareTrait;
 use Farisc0de\PhpFileUploading\Logging\LogLevel;
 use Farisc0de\PhpFileUploading\RateLimiting\RateLimiterInterface;
@@ -42,6 +43,8 @@ class UploadManager
 
     private bool $hashFilenames = true;
     private bool $allowUploadOnScanError = false;
+    private bool $overwriteExisting = false;
+    private ?string $qrCodeService = UploadResult::DEFAULT_QR_CODE_SERVICE;
     private string $hashAlgorithm = 'sha256';
     private ?string $siteUrl = null;
     private ?string $userId = null;
@@ -81,6 +84,8 @@ class UploadManager
             // Rate limiting check
             if ($this->rateLimiter !== null && $identifier !== null) {
                 $rateLimitResult = $this->rateLimiter->check($identifier);
+                $result->setRateLimitHeaders($rateLimitResult->getHeaders());
+
                 if (!$rateLimitResult->isAllowed()) {
                     $this->dispatch(new FileEvent(UploadEvents::RATE_LIMIT_EXCEEDED, $file, [
                         'identifier' => $identifier,
@@ -93,7 +98,6 @@ class UploadManager
                         $this->rateLimiter->getConfig()['window']
                     );
                 }
-                $result->setRateLimitHeaders($rateLimitResult->getHeaders());
             }
 
             // Dispatch before validation event
@@ -166,6 +170,10 @@ class UploadManager
                 throw new \RuntimeException('Upload cancelled by event listener');
             }
 
+            if (!$this->overwriteExisting && $this->storage->fileExists($fullPath)) {
+                throw StorageException::fileExists($fullPath);
+            }
+
             // Store the file
             $stream = fopen($file->getTempName(), 'rb');
             if ($stream === false) {
@@ -173,7 +181,7 @@ class UploadManager
             }
 
             try {
-                $this->storage->writeStream($fullPath, $stream);
+                $this->storage->writeStream($fullPath, $stream, ['overwrite' => $this->overwriteExisting]);
             } finally {
                 fclose($stream);
             }
@@ -198,6 +206,7 @@ class UploadManager
             // Set link generation data
             if ($this->siteUrl !== null) {
                 $result->setSiteUrl($this->siteUrl);
+                $result->setQrCodeService($this->qrCodeService);
                 
                 // Use baseFolderName if set, otherwise combine with destination
                 $folderName = $this->baseFolderName ?? '';
@@ -247,6 +256,9 @@ class UploadManager
             $this->rollback($storedPath, $result);
             $result->setSuccess(false);
             $result->setError($e->getMessage());
+            if ($e instanceof UploadException) {
+                $result->setErrorCode($e->getCode());
+            }
 
             $this->logError('Upload failed: {error}', [
                 'error' => $e->getMessage(),
@@ -313,7 +325,7 @@ class UploadManager
     private function generateFilename(File $file): string
     {
         if ($this->hashFilenames) {
-            $hash = hash($this->hashAlgorithm, $file->getFileHash() . uniqid('', true));
+            $hash = hash($this->hashAlgorithm, $file->getFileHash() . random_bytes(16));
             return $hash . '.' . $file->getExtension();
         }
 
@@ -381,6 +393,28 @@ class UploadManager
     public function setAllowUploadOnScanError(bool $allow): self
     {
         $this->allowUploadOnScanError = $allow;
+        return $this;
+    }
+
+    /**
+     * Set whether an upload may replace a stored file with the same name
+     *
+     * This only matters when filename hashing is disabled. By default such uploads are rejected.
+     */
+    public function setOverwriteExisting(bool $overwrite): self
+    {
+        $this->overwriteExisting = $overwrite;
+        return $this;
+    }
+
+    /**
+     * Set the service that renders QR codes, or null to disable them
+     *
+     * The service receives the download link in the "text" query parameter, so use one you trust with it.
+     */
+    public function setQrCodeService(?string $url): self
+    {
+        $this->qrCodeService = $url;
         return $this;
     }
 

@@ -2,6 +2,8 @@
 
 namespace Farisc0de\PhpFileUploading\Tests\Unit;
 
+use Farisc0de\PhpFileUploading\Exception\StorageException;
+use Farisc0de\PhpFileUploading\RateLimiting\InMemoryRateLimiter;
 use Farisc0de\PhpFileUploading\Events\UploadEvents;
 use Farisc0de\PhpFileUploading\Exception\ValidationException;
 use Farisc0de\PhpFileUploading\Security\ScanResult;
@@ -123,5 +125,48 @@ class UploadManagerTest extends UploadTestCase
         $this->assertSame([UploadManager::SESSION_USER_ID_KEY => $first], $session);
         $this->assertSame($first, $second);
         $this->assertSame('42', $withApplicationId);
+    }
+
+    public function testExistingFileIsNotOverwrittenByDefault(): void
+    {
+        $manager = $this->manager()->setHashFilenames(false);
+        $this->assertTrue($manager->upload($this->makeFile('a.txt', 'first'))->isSuccess());
+
+        $result = $manager->upload($this->makeFile('a.txt', 'second'));
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame(StorageException::CODE_FILE_EXISTS, $result->getErrorCode());
+        $this->assertStringEqualsFile($this->dir . '/storage/a.txt', 'first');
+
+        $manager->setOverwriteExisting(true);
+        $this->assertTrue($manager->upload($this->makeFile('a.txt', 'second'))->isSuccess());
+        $this->assertStringEqualsFile($this->dir . '/storage/a.txt', 'second');
+    }
+
+    public function testRateLimitedResultHasRetryAfterHeader(): void
+    {
+        $manager = $this->manager()->setRateLimiter(new InMemoryRateLimiter(1, 60));
+        $first = $manager->upload($this->makeFile('a.txt', 'x'), '', 'ip');
+        $second = $manager->upload($this->makeFile('a.txt', 'x'), '', 'ip');
+
+        $this->assertArrayNotHasKey('Retry-After', $first->getRateLimitHeaders());
+        $this->assertSame(ValidationException::CODE_RATE_LIMIT_EXCEEDED, $second->getErrorCode());
+        $this->assertGreaterThan(0, $second->getRateLimitHeaders()['Retry-After']);
+        $this->assertSame(0, $second->getRateLimitHeaders()['X-RateLimit-Remaining']);
+    }
+
+    public function testQrCodeServiceCanBeChangedOrDisabled(): void
+    {
+        $manager = $this->manager()->setSiteUrl('https://example.com')->setFileId('f1');
+        $link = urlencode('https://example.com/download.php?file_id=f1');
+
+        $default = $manager->upload($this->makeFile('a.txt', 'x'))->getLinks();
+        $this->assertSame("https://quickchart.io/qr?text={$link}&size=150", $default['qrcode']);
+
+        $manager->setQrCodeService('/qr.php');
+        $custom = $manager->upload($this->makeFile('a.txt', 'x'))->getLinks();
+        $this->assertSame("/qr.php?text={$link}&size=150", $custom['qrcode']);
+
+        $manager->setQrCodeService(null);
+        $this->assertArrayNotHasKey('qrcode', $manager->upload($this->makeFile('a.txt', 'x'))->getLinks());
     }
 }

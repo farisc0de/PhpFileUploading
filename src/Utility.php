@@ -322,24 +322,59 @@ class Utility
     }
 
     /**
-     * Write settings to php.ini file
+     * Write settings to php.ini file, keeping everything else in it
      *
      * @param string $path Path to php.ini
      * @param array<string, mixed> $settings Settings to write
-     * @throws RuntimeException If file cannot be written
+     * @throws InvalidArgumentException If a setting contains a line break
+     * @throws RuntimeException If file cannot be read or written
      */
     private function writePhpIniFile(string $path, array $settings): void
     {
-        $content = ['[PHP]'];
+        $pending = [];
         foreach ($settings as $key => $value) {
-            $content[] = "{$key} = " . (is_bool($value) ? ($value ? 'On' : 'Off') : $value);
+            $pending[$key] = "{$key} = " . (is_bool($value) ? ($value ? 'On' : 'Off') : $value);
+            if (strpbrk($pending[$key], "\r\n") !== false) {
+                throw new InvalidArgumentException("INI setting must not contain line breaks: {$key}");
+            }
         }
 
-        if (!file_put_contents($path, implode("\n", $content))) {
+        $exists = file_exists($path);
+        $current = $exists ? file_get_contents($path) : "[PHP]\n";
+        if ($current === false) {
+            throw new RuntimeException("Failed to read php.ini file: {$path}");
+        }
+
+        $lines = preg_split('/\r\n|\n|\r/', $current);
+        $replaced = [];
+        $insertAt = 0;
+        $isScoped = false;
+
+        foreach ($lines as $i => $line) {
+            if (preg_match('/^\s*\[([^\]]*)\]/', $line, $matches)) {
+                // Settings below [HOST=...] and [PATH=...] only apply to that host or path
+                $isScoped = preg_match('/^(?:HOST|PATH)\s*=/i', $matches[1]) === 1;
+                if (strtoupper($matches[1]) === 'PHP') {
+                    $insertAt = $i + 1;
+                }
+            } elseif (
+                !$isScoped
+                && preg_match('/^\s*([^;=\s]+)\s*=/', $line, $matches)
+                && isset($pending[$matches[1]])
+            ) {
+                $lines[$i] = $pending[$matches[1]];
+                $replaced[$matches[1]] = true;
+            }
+        }
+
+        array_splice($lines, $insertAt, 0, array_values(array_diff_key($pending, $replaced)));
+
+        $eol = str_contains($current, "\r\n") ? "\r\n" : "\n";
+        if (file_put_contents($path, implode($eol, $lines), LOCK_EX) === false) {
             throw new RuntimeException("Failed to write php.ini file: {$path}");
         }
 
-        if (!chmod($path, self::DEFAULT_FILE_PERMISSIONS)) {
+        if (!$exists && !chmod($path, self::DEFAULT_FILE_PERMISSIONS)) {
             throw new RuntimeException("Failed to set permissions on php.ini file: {$path}");
         }
     }

@@ -12,6 +12,8 @@ use Farisc0de\PhpFileUploading\Security\ScanResult;
  */
 class UploadResult
 {
+    public const DEFAULT_QR_CODE_SERVICE = 'https://quickchart.io/qr';
+
     private bool $success = false;
     private ?string $error = null;
     private ?int $errorCode = null;
@@ -31,6 +33,7 @@ class UploadResult
     private ?string $fileId = null;
     private ?string $hashId = null;
     private ?string $folderName = null;
+    private ?string $qrCodeService = self::DEFAULT_QR_CODE_SERVICE;
 
     /**
      * Check if upload was successful
@@ -395,17 +398,29 @@ class UploadResult
     }
 
     /**
+     * Set the service that renders QR codes, or null to disable them
+     *
+     * The service receives the download link in the "text" query parameter, so use one you trust with it.
+     */
+    public function setQrCodeService(?string $url): self
+    {
+        $this->qrCodeService = $url;
+        return $this;
+    }
+
+    /**
      * Generate QR code URL for the download link
      */
     public function getQrCode(int $size = 150): ?string
     {
         $downloadLink = $this->getDownloadLink();
-        if ($downloadLink === null) {
+        if ($downloadLink === null || $this->qrCodeService === null) {
             return null;
         }
 
         return sprintf(
-            "https://quickchart.io/qr?text=%s&size=%d",
+            "%s?text=%s&size=%d",
+            $this->qrCodeService,
             urlencode($downloadLink),
             $size
         );

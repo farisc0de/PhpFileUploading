@@ -9,14 +9,24 @@
 - SVG and XML are no longer in the default filter because browsers execute scripts in them. Use `Upload::allowFileType()` to allow them
 - `UploadResult::toArraySafe()` and `toJsonSafe()` escape every string, including validation errors and metadata
 - Generated user IDs are stored under `UploadManager::SESSION_USER_ID_KEY` instead of `$_SESSION['user_id']`. An ID the application keeps in `user_id` is still used
+- File IDs from `Upload::generateFileID()` and hashed filenames use secure random bytes instead of the current time
+
+### Added
+- `PsrLoggerAdapter` to use any PSR-3 logger, such as Monolog
+- `setQrCodeService()` on `Upload`, `UploadManager` and `UploadResult` to change or disable the QR code service, which receives the download link
+- `UploadManager::setOverwriteExisting()`
 
 ### Changed
+- `UploadManager` rejects a file whose name is already stored (`StorageException::CODE_FILE_EXISTS`) when filename hashing is off. Call `setOverwriteExisting(true)` to replace it
+- `FilenameValidator` accepts apostrophes. Escape filenames when you print them in HTML
 - The image, document and archive size limits in `filter.json` are now applied; these files previously got the 50 MB default
 - `setSizeLimit()` and the constructor size take precedence over the limits in `filter.json`
 - A stored file is removed when an `AFTER_UPLOAD` listener throws
 
 ### Fixed
 - `ClamAvScanner` crash when only a TCP host and port are configured
+- `ClamAvScanner` streams files to `clamd` instead of sending their path, which failed for PHP's temporary upload files and for remote hosts
+- `ClamAvScanner` waiting forever when `clamd` accepts a connection but does not answer
 - `Upload` crash when the form is submitted without a file
 - Files left on disk when the link configuration is incomplete
 - `Image`: GIF output, GIF to WebP conversion, `top-left` watermarks, the `jpg` format, WebP transparency, resizing very thin images, and lowering of a higher `memory_limit`
@@ -25,6 +35,9 @@
 - False "Size discrepancy" messages in the error log
 - `indexSingle.php` and `indexMulti.php` examples
 - `composer test` failing to start
+- `Utility::setPhpIniSettings()` replacing the whole `php.ini` instead of updating the given settings
+- `FilenameValidator` missing path traversal with backslashes
+- Missing `Retry-After` header on rate-limited results
 
 ## [3.0.0] - 2026-01-10
 

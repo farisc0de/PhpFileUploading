@@ -46,6 +46,7 @@ final class Upload
     private array $categories = [];
     private array $mime_aliases = [];
     private bool $has_custom_size;
+    private ?string $qr_code_service = UploadResult::DEFAULT_QR_CODE_SERVICE;
     private string $file_name;
     private string $hash_id;
     private ?string $file_id;
@@ -813,14 +814,29 @@ final class Upload
         return true;
     }
 
+    /**
+     * Set the service that renders QR codes, or null to disable them
+     *
+     * The service receives the download link in the "text" query parameter, so use one you trust with it.
+     */
+    public function setQrCodeService(?string $url): void
+    {
+        $this->qr_code_service = $url;
+    }
+
     public function generateQrCode(): string
     {
+        if ($this->qr_code_service === null) {
+            throw ConfigurationException::missingConfig('qr_code_service');
+        }
+
         if (empty($this->site_url)) {
             throw ConfigurationException::missingConfig('site_url');
         }
 
         return sprintf(
-            "https://quickchart.io/qr?text=%s&size=150",
+            "%s?text=%s&size=150",
+            $this->qr_code_service,
             urlencode($this->generateDownloadLink())
         );
     }
@@ -919,7 +935,7 @@ final class Upload
             throw ConfigurationException::missingConfig('file');
         }
 
-        $this->file_name = hash("sha256", $this->file->getFileHash() . uniqid()) .
+        $this->file_name = hash("sha256", $this->file->getFileHash() . random_bytes(16)) .
             "." . $this->file->getExtension();
         $this->is_hashed = true;
 
@@ -1015,7 +1031,9 @@ final class Upload
         ];
 
         if (!empty($this->site_url)) {
-            $data['qrcode'] = $this->generateQrCode();
+            if ($this->qr_code_service !== null) {
+                $data['qrcode'] = $this->generateQrCode();
+            }
             $data['downloadlink'] = $this->generateDownloadLink();
             $data['directlink'] = $this->generateDirectDownloadLink();
             $data['deletelink'] = $this->generateDeleteLink();
@@ -1046,7 +1064,7 @@ final class Upload
 
     public function generateFileID(): void
     {
-        $this->file_id = hash("sha256", uniqid("file-", true));
+        $this->file_id = hash("sha256", "file-" . bin2hex(random_bytes(16)));
     }
 
     public function generateUserID(bool $disable_session = false): bool

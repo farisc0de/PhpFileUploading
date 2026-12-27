@@ -14,7 +14,7 @@ Production-ready PHP library for secure file uploads with validation, virus scan
 - **Storage Abstraction**: Local storage with Flysystem-compatible interface for cloud providers
 - **Event System**: Hook into upload lifecycle with event listeners
 - **Image Processing**: Resize, compress, watermark, and convert images
-- **Logging**: PSR-3 compatible logging interface
+- **Logging**: File logger included, PSR-3 loggers supported through an adapter
 - **Multi-File Upload**: Handle single and multiple file uploads
 
 ## Requirements
@@ -132,21 +132,25 @@ if (!$result->isAllowed()) {
 
 use Farisc0de\PhpFileUploading\Security\ClamAvScanner;
 
-$scanner = new ClamAvScanner(
-    socketPath: '/var/run/clamav/clamd.sock'
-);
+$scanner = new ClamAvScanner(socketPath: '/var/run/clamav/clamd.sock');
+// or over TCP: new ClamAvScanner(host: '127.0.0.1', port: 3310)
 
-if ($scanner->isAvailable()) {
-    $result = $scanner->scan($file->getTempName());
-    
-    if ($result->isInfected()) {
-        die('Virus detected: ' . $result->getVirusName());
-    }
+$result = $scanner->scan($file->getTempName());
+
+if ($result->isInfected()) {
+    die('Virus detected: ' . $result->getVirusName());
+}
+
+if (!$result->isClean()) {
+    die('The file could not be scanned');
 }
 ```
 
+Files are streamed to `clamd`, so it can run on another host. Files above its `StreamMaxLength` cannot be scanned.
+Large files can take a while: raise the `timeout` argument (30 seconds by default) if needed.
+
 `UploadManager` rejects an upload when the scan cannot be completed, for example because ClamAV is down.
-`clamd` must be able to read PHP's temporary upload files. To accept unscanned files instead:
+To accept unscanned files instead:
 
 ```php
 $uploadManager->setAllowUploadOnScanError(true);
@@ -212,6 +216,24 @@ $logger = new FileLogger('/var/log/uploads.log', LogLevel::INFO);
 
 $upload->setLogger($logger);
 $validator->setLogger($logger);
+```
+
+To use a PSR-3 logger such as Monolog, wrap it:
+
+```php
+use Farisc0de\PhpFileUploading\Logging\PsrLoggerAdapter;
+
+$upload->setLogger(new PsrLoggerAdapter($monolog));
+```
+
+### QR Codes
+
+When a site URL is set, results include a QR code image URL from quickchart.io. Loading that image sends the
+download link to quickchart.io. To use your own service, or none:
+
+```php
+$uploadManager->setQrCodeService('https://example.com/qr'); // receives ?text=...&size=...
+$uploadManager->setQrCodeService(null);
 ```
 
 ### Image Processing
@@ -323,7 +345,7 @@ composer cs-check
 src/
 ├── Exception/          # Custom exception classes
 ├── Events/             # Event system
-├── Logging/            # PSR-3 logging
+├── Logging/            # Logging
 ├── RateLimiting/       # Rate limiting
 ├── Security/           # Virus scanning
 ├── Storage/            # Storage abstraction

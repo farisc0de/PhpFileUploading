@@ -59,9 +59,13 @@ class LocalStorage implements StorageInterface
 
         $this->logDebug('Writing stream to file: {path}', ['path' => $path]);
 
-        $handle = fopen($fullPath, 'wb');
+        // Mode "x" fails if the file exists, so concurrent writes cannot replace each other
+        $overwrite = $config['overwrite'] ?? true;
+        $handle = $overwrite ? fopen($fullPath, 'wb') : @fopen($fullPath, 'xb');
         if ($handle === false) {
-            throw StorageException::writeFailed($path, 'Failed to open file for writing');
+            throw !$overwrite && file_exists($fullPath)
+                ? StorageException::fileExists($path)
+                : StorageException::writeFailed($path, 'Failed to open file for writing');
         }
 
         try {
