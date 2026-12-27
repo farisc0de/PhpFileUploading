@@ -115,7 +115,7 @@ class File
             throw new RuntimeException('Cannot get size of empty file');
         }
 
-        $size = $this->utility->fixintOverflow($this->file['size']);
+        $size = (int)$this->utility->fixIntOverflow($this->file['size']);
 
         // Double-check size by reading the file directly if possible
         if (file_exists($this->file['tmp_name']) && is_readable($this->file['tmp_name'])) {

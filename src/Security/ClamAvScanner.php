@@ -218,7 +218,7 @@ class ClamAvScanner implements VirusScannerInterface
      */
     private function connect()
     {
-        $socket = null;
+        $socket = false;
 
         // Try Unix socket
         if ($this->socketPath) {

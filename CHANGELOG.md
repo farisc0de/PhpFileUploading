@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+- `UploadManager` rejects uploads when the virus scan fails (`ValidationException::CODE_SCAN_FAILED`). Call `setAllowUploadOnScanError(true)` to accept them
+- `LocalStorage` throws `StorageException` for paths containing `..` segments and refuses to delete its root directory
+- `FileRateLimiter` checks and records hits under one lock, so parallel requests can no longer exceed the limit
+- SVG and XML are no longer in the default filter because browsers execute scripts in them. Use `Upload::allowFileType()` to allow them
+- `UploadResult::toArraySafe()` and `toJsonSafe()` escape every string, including validation errors and metadata
+- Generated user IDs are stored under `UploadManager::SESSION_USER_ID_KEY` instead of `$_SESSION['user_id']`. An ID the application keeps in `user_id` is still used
+
+### Changed
+- The image, document and archive size limits in `filter.json` are now applied; these files previously got the 50 MB default
+- `setSizeLimit()` and the constructor size take precedence over the limits in `filter.json`
+- A stored file is removed when an `AFTER_UPLOAD` listener throws
+
+### Fixed
+- `ClamAvScanner` crash when only a TCP host and port are configured
+- `Upload` crash when the form is submitted without a file
+- Files left on disk when the link configuration is incomplete
+- `Image`: GIF output, GIF to WebP conversion, `top-left` watermarks, the `jpg` format, WebP transparency, resizing very thin images, and lowering of a higher `memory_limit`
+- `LocalStorage::listContents()` crash on deep listings
+- Valid Markdown, RTF, WAV, RAR and ICO files rejected by the MIME check
+- False "Size discrepancy" messages in the error log
+- `indexSingle.php` and `indexMulti.php` examples
+- `composer test` failing to start
+
 ## [3.0.0] - 2026-01-10
 
 Major release introducing production-ready features including custom exceptions, PSR-3 logging, event system, storage abstraction, rate limiting, and virus scanning.

@@ -145,6 +145,13 @@ if ($scanner->isAvailable()) {
 }
 ```
 
+`UploadManager` rejects an upload when the scan cannot be completed, for example because ClamAV is down.
+`clamd` must be able to read PHP's temporary upload files. To accept unscanned files instead:
+
+```php
+$uploadManager->setAllowUploadOnScanError(true);
+```
+
 ### Event System
 
 ```php
@@ -258,6 +265,15 @@ The library uses a JSON configuration file for extension/MIME mappings and size 
         "documents": ["application/pdf", "application/msword"]
     }
 }
+```
+
+The `size_limits` apply until you call `setSizeLimit()`, which then applies to every file type.
+
+SVG and XML are not allowed by default because browsers execute scripts in them. To allow a type:
+
+```php
+$upload->enableProtection();
+$upload->allowFileType('svg', 'image/svg+xml');
 ```
 
 ## Exception Handling

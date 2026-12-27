@@ -35,7 +35,13 @@ class UploadManager
     private EventDispatcher $eventDispatcher;
     private Utility $utility;
 
+    /**
+     * Session key that holds the generated user ID
+     */
+    public const SESSION_USER_ID_KEY = 'phpfileuploading_user_id';
+
     private bool $hashFilenames = true;
+    private bool $allowUploadOnScanError = false;
     private string $hashAlgorithm = 'sha256';
     private ?string $siteUrl = null;
     private ?string $userId = null;
@@ -69,6 +75,7 @@ class UploadManager
     {
         $result = new UploadResult();
         $result->setOriginalFilename($file->getName());
+        $storedPath = null;
 
         try {
             // Rate limiting check
@@ -134,6 +141,17 @@ class UploadManager
 
             $result->setScanResult($scanResult);
 
+            if ($scanResult->hasError()) {
+                $this->logError('Virus scan failed for {filename}: {error}', [
+                    'filename' => $file->getName(),
+                    'error' => $scanResult->getErrorMessage(),
+                ]);
+
+                if (!$this->allowUploadOnScanError) {
+                    throw ValidationException::scanFailed($file->getName(), $scanResult->getErrorMessage());
+                }
+            }
+
             // Generate filename
             $filename = $this->generateFilename($file);
             $fullPath = $destination ? rtrim($destination, '/') . '/' . $filename : $filename;
@@ -159,6 +177,8 @@ class UploadManager
             } finally {
                 fclose($stream);
             }
+
+            $storedPath = $fullPath;
 
             // Set result data
             $result->setSuccess(true);
@@ -209,6 +229,7 @@ class UploadManager
             ]);
 
         } catch (ValidationException $e) {
+            $this->rollback($storedPath, $result);
             $result->setSuccess(false);
             $result->setError($e->getMessage());
             $result->setErrorCode($e->getCode());
@@ -223,6 +244,7 @@ class UploadManager
             ]));
 
         } catch (\Exception $e) {
+            $this->rollback($storedPath, $result);
             $result->setSuccess(false);
             $result->setError($e->getMessage());
 
@@ -234,9 +256,34 @@ class UploadManager
             $this->dispatch(new FileEvent(UploadEvents::UPLOAD_FAILED, $file, [
                 'error' => $e->getMessage(),
             ]));
+        } catch (\Error $e) {
+            $this->rollback($storedPath, $result);
+
+            throw $e;
         }
 
         return $result;
+    }
+
+    /**
+     * Remove a stored file when the upload fails after it was written
+     */
+    private function rollback(?string $storedPath, UploadResult $result): void
+    {
+        if ($storedPath === null) {
+            return;
+        }
+
+        $result->setStoredFilename(null)->setStoredPath(null)->setPublicUrl(null);
+
+        try {
+            $this->storage->delete($storedPath);
+        } catch (\Exception $e) {
+            $this->logError('Failed to remove file after failed upload: {error}', [
+                'error' => $e->getMessage(),
+                'path' => $storedPath,
+            ]);
+        }
     }
 
     /**
@@ -323,6 +370,17 @@ class UploadManager
     public function setVirusScanner(VirusScannerInterface $scanner): self
     {
         $this->virusScanner = $scanner;
+        return $this;
+    }
+
+    /**
+     * Set whether files are accepted when the virus scan cannot be completed
+     *
+     * By default such uploads are rejected.
+     */
+    public function setAllowUploadOnScanError(bool $allow): self
+    {
+        $this->allowUploadOnScanError = $allow;
         return $this;
     }
 
@@ -493,9 +551,11 @@ class UploadManager
             }
         }
 
-        // Check for existing session user ID
-        if (isset($_SESSION['user_id'])) {
-            return $_SESSION['user_id'];
+        // Use the application's own user ID if there is one, but never write to that key:
+        // applications commonly treat it as proof that the visitor is logged in
+        $existingId = $_SESSION['user_id'] ?? $_SESSION[self::SESSION_USER_ID_KEY] ?? null;
+        if ($existingId !== null) {
+            return (string)$existingId;
         }
 
         // Generate new session-based user ID
@@ -507,7 +567,7 @@ class UploadManager
         );
         
         $userId = hash('sha256', $entropy);
-        $_SESSION['user_id'] = $userId;
+        $_SESSION[self::SESSION_USER_ID_KEY] = $userId;
         
         return $userId;
     }

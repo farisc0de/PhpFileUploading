@@ -6,7 +6,7 @@ use Farisc0de\PhpFileUploading\Exception\StorageException;
 use Farisc0de\PhpFileUploading\Exception\FileNotFoundException;
 use Farisc0de\PhpFileUploading\Logging\LoggerAwareTrait;
 use DateTimeInterface;
-use DirectoryIterator;
+use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
@@ -134,6 +134,10 @@ class LocalStorage implements StorageInterface
 
         if (!is_dir($fullPath)) {
             return;
+        }
+
+        if (realpath($fullPath) === realpath($this->rootPath)) {
+            throw StorageException::deleteFailed($path, 'Refusing to delete the storage root');
         }
 
         $this->logDebug('Deleting directory: {path}', ['path' => $path]);
@@ -291,14 +295,10 @@ class LocalStorage implements StorageInterface
                 RecursiveIteratorIterator::SELF_FIRST
             );
         } else {
-            $iterator = new DirectoryIterator($fullPath);
+            $iterator = new FilesystemIterator($fullPath, FilesystemIterator::SKIP_DOTS);
         }
 
         foreach ($iterator as $file) {
-            if ($file->isDot()) {
-                continue;
-            }
-
             $relativePath = $this->getRelativePath($file->getPathname());
 
             yield new FileInfo(
@@ -328,11 +328,16 @@ class LocalStorage implements StorageInterface
 
     /**
      * Get the full filesystem path
+     *
+     * @throws StorageException If the path contains a parent directory segment
      */
     private function getFullPath(string $path): string
     {
         // Prevent directory traversal
-        $path = str_replace(['../', '..\\'], '', $path);
+        if (preg_match('#(?:^|[\\\\/])\.\.\s*(?:[\\\\/]|$)#', $path)) {
+            throw StorageException::permissionDenied($path, 'path traversal');
+        }
+
         return $this->rootPath . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR);
     }
 
