@@ -228,12 +228,11 @@ $upload->setLogger(new PsrLoggerAdapter($monolog));
 
 ### QR Codes
 
-When a site URL is set, results include a QR code image URL from quickchart.io. Loading that image sends the
-download link to quickchart.io. To use your own service, or none:
+QR codes for download links are disabled by default, because loading the image sends the download link to the
+service that renders it. To enable them, set a service you trust with those links:
 
 ```php
-$uploadManager->setQrCodeService('https://example.com/qr'); // receives ?text=...&size=...
-$uploadManager->setQrCodeService(null);
+$uploadManager->setQrCodeService('https://quickchart.io/qr'); // receives ?text=...&size=...
 ```
 
 ### Image Processing

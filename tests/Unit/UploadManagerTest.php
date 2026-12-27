@@ -154,13 +154,14 @@ class UploadManagerTest extends UploadTestCase
         $this->assertSame(0, $second->getRateLimitHeaders()['X-RateLimit-Remaining']);
     }
 
-    public function testQrCodeServiceCanBeChangedOrDisabled(): void
+    public function testQrCodesAreDisabledUntilServiceIsSet(): void
     {
         $manager = $this->manager()->setSiteUrl('https://example.com')->setFileId('f1');
         $link = urlencode('https://example.com/download.php?file_id=f1');
 
         $default = $manager->upload($this->makeFile('a.txt', 'x'))->getLinks();
-        $this->assertSame("https://quickchart.io/qr?text={$link}&size=150", $default['qrcode']);
+        $this->assertArrayNotHasKey('qrcode', $default);
+        $this->assertArrayHasKey('download', $default);
 
         $manager->setQrCodeService('/qr.php');
         $custom = $manager->upload($this->makeFile('a.txt', 'x'))->getLinks();

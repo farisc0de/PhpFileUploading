@@ -24,7 +24,7 @@ use Throwable;
  * PHP Library to help you build your own file sharing website.
  * Supports enhanced file filtering with categorized MIME types and size limits.
  *
- * @version 2.6.0
+ * @version 4.0.0
  * @category File_Upload
  * @package PhpFileUploading
  * @author fariscode <farisksa79@gmail.com>
@@ -46,7 +46,7 @@ final class Upload
     private array $categories = [];
     private array $mime_aliases = [];
     private bool $has_custom_size;
-    private ?string $qr_code_service = UploadResult::DEFAULT_QR_CODE_SERVICE;
+    private ?string $qr_code_service = null;
     private string $file_name;
     private string $hash_id;
     private ?string $file_id;
@@ -820,9 +820,9 @@ final class Upload
     }
 
     /**
-     * Set the service that renders QR codes, or null to disable them
+     * Set the service that renders QR codes, such as https://quickchart.io/qr
      *
-     * The service receives the download link in the "text" query parameter, so use one you trust with it.
+     * QR codes are disabled by default (null). The service receives the download link in the "text" query parameter, so use one you trust with it.
      */
     public function setQrCodeService(?string $url): void
     {

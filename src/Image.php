@@ -12,7 +12,7 @@ use GdImage;
  * Provides comprehensive image manipulation functionality including
  * resizing, cropping, watermarking, and format conversion.
  *
- * @version 2.6.0
+ * @version 4.0.0
  * @category File_Upload
  * @package PhpFileUploading
  * @author fariscode <farisksa79@gmail.com>

@@ -44,7 +44,7 @@ class UploadManager
     private bool $hashFilenames = true;
     private bool $allowUploadOnScanError = false;
     private bool $overwriteExisting = false;
-    private ?string $qrCodeService = UploadResult::DEFAULT_QR_CODE_SERVICE;
+    private ?string $qrCodeService = null;
     private string $hashAlgorithm = 'sha256';
     private ?string $siteUrl = null;
     private ?string $userId = null;
@@ -408,9 +408,9 @@ class UploadManager
     }
 
     /**
-     * Set the service that renders QR codes, or null to disable them
+     * Set the service that renders QR codes, such as https://quickchart.io/qr
      *
-     * The service receives the download link in the "text" query parameter, so use one you trust with it.
+     * QR codes are disabled by default (null). The service receives the download link in the "text" query parameter, so use one you trust with it.
      */
     public function setQrCodeService(?string $url): self
     {

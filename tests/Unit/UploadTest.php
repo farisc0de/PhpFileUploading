@@ -182,17 +182,17 @@ class UploadTest extends UploadTestCase
         unset($_SESSION);
     }
 
-    public function testQrCodeCanBeDisabled(): void
+    public function testQrCodeIsDisabledUntilServiceIsSet(): void
     {
         $upload = $this->upload($this->makeFile('a.txt', 'hello'));
         $upload->setSiteUrl('https://example.com');
         $upload->generateFileID();
         $upload->generateUserID(true);
-        $this->assertStringStartsWith('https://quickchart.io/qr?text=', json_decode($upload->getJSON(), true)['qrcode']);
-
-        $upload->setQrCodeService(null);
         $this->assertArrayNotHasKey('qrcode', json_decode($upload->getJSON(), true));
         $this->assertTrue($upload->upload());
+
+        $upload->setQrCodeService('https://quickchart.io/qr');
+        $this->assertStringStartsWith('https://quickchart.io/qr?text=', json_decode($upload->getJSON(), true)['qrcode']);
     }
 
     public function testForbiddenNamesIgnoreCase(): void

@@ -13,7 +13,7 @@ use finfo;
  * It wraps the $_FILES array and provides methods for accessing file information
  * and performing common file operations.
  *
- * @version 2.6.0
+ * @version 4.0.0
  * @category File_Upload
  * @package PhpFileUploading
  * @author fariscode <farisksa79@gmail.com>
