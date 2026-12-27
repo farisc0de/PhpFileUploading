@@ -44,6 +44,7 @@ Major release that closes security gaps and fixes broken features. Some defaults
 - `Utility::setPhpIniSettings()` replacing the whole `php.ini` instead of updating the given settings
 - `FilenameValidator` missing path traversal with backslashes
 - Missing `Retry-After` header on rate-limited results
+- `UploadManager` reports empty files as empty instead of failing the MIME check
 - Direct links and public URLs with spaces or special characters
 - `createUploadFolder()`, `isFile()` and `isDir()` with names containing `&` or other HTML characters
 - `Utility::setPhpIniSettings()` failing for settings that only `php.ini` can change, such as `upload_max_filesize`

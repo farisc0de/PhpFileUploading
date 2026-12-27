@@ -12,6 +12,7 @@ use Farisc0de\PhpFileUploading\Storage\LocalStorage;
 use Farisc0de\PhpFileUploading\UploadManager;
 use Farisc0de\PhpFileUploading\Validation\ValidationChain;
 use Farisc0de\PhpFileUploading\Validation\Validators\FilenameValidator;
+use Farisc0de\PhpFileUploading\Validation\Validators\MimeTypeValidator;
 
 class UploadManagerTest extends UploadTestCase
 {
@@ -38,6 +39,18 @@ class UploadManagerTest extends UploadTestCase
         $this->assertSame([$result->getStoredFilename()], $this->storedFiles());
     }
 
+    public function testEmptyFileIsReportedAsEmpty(): void
+    {
+        $validator = (new ValidationChain())->addValidator(new MimeTypeValidator(['text/plain']));
+
+        foreach ([$this->makeFile('a.txt', ''), $this->noFile()] as $file) {
+            $result = $this->manager(null, $validator)->upload($file);
+
+            $this->assertFalse($result->isSuccess());
+            $this->assertSame(ValidationException::CODE_EMPTY_FILE, $result->getErrorCode());
+        }
+    }
+
     public function testUploadIsRejectedWhenScanFails(): void
     {
         $result = $this->manager($this->failingScanner())->upload($this->makeFile('a.txt', 'hello'));
@@ -57,7 +70,7 @@ class UploadManagerTest extends UploadTestCase
 
     public function testFileIsRemovedWhenAfterUploadListenerThrows(): void
     {
-        $manager = $this->manager();
+        $manager = $this->manager()->setSiteUrl('https://example.com')->setFileId('f1')->setUserId('u1');
         $manager->getEventDispatcher()->addListener(UploadEvents::AFTER_UPLOAD, function () {
             throw new \RuntimeException('database is down');
         });
@@ -68,6 +81,7 @@ class UploadManagerTest extends UploadTestCase
         $this->assertSame('database is down', $result->getError());
         $this->assertNull($result->getStoredPath());
         $this->assertNull($result->getPublicUrl());
+        $this->assertSame([], $result->getLinks());
         $this->assertSame([], $this->storedFiles());
     }
 

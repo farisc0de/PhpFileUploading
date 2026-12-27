@@ -100,6 +100,10 @@ class UploadManager
                 }
             }
 
+            if ($file->isEmpty()) {
+                throw ValidationException::emptyFile();
+            }
+
             // Dispatch before validation event
             $beforeValidation = new ValidationEvent(UploadEvents::BEFORE_VALIDATION, $file);
             $this->dispatch($beforeValidation);
@@ -286,7 +290,8 @@ class UploadManager
             return;
         }
 
-        $result->setStoredFilename(null)->setStoredPath(null)->setPublicUrl(null);
+        // Without a site URL the result offers no links to the removed file
+        $result->setStoredFilename(null)->setStoredPath(null)->setPublicUrl(null)->setSiteUrl(null);
 
         try {
             $this->storage->delete($storedPath);
